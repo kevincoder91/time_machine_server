@@ -1,0 +1,71 @@
+<?xml version="1.0" standalone='no'?>
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+
+<!--
+    Avahi mDNS Service Definition – Apple Time Machine
+    =====================================================
+    Este archivo le indica a Avahi qué servicios anunciar en la red local
+    mediante mDNS/Bonjour (puerto 5353/udp). macOS usa esta información para
+    descubrir automáticamente servidores Time Machine en Preferencias del Sistema.
+
+    MARCADORES: {{TM_SHARE_NAME}} y {{TM_SERVER_NAME}} son reemplazados
+    por scripts/entrypoint.sh al iniciar el contenedor.
+
+    Referencia de tipos de servicio Bonjour de Apple:
+    https://developer.apple.com/library/archive/qa/qa1312/_index.html
+-->
+
+<service-group>
+
+    <!--
+        Nombre del servidor visible en Finder y Time Machine.
+        %h = hostname del contenedor (definido en docker-compose como TM_SERVER_NAME)
+    -->
+    <name replace-wildcards="yes">%h</name>
+
+    <!--
+        _smb._tcp: Anuncio del servicio SMB/CIFS estándar.
+        macOS usará esto para conectarse al share de Samba.
+    -->
+    <service>
+        <type>_smb._tcp</type>
+        <port>445</port>
+    </service>
+
+    <!--
+        _device-info._tcp: Identifica el tipo de dispositivo para macOS.
+        model=TimeCapsule8,119 → ícono de Time Capsule en Finder y Time Machine.
+        Modelos alternativos (cambia solo el ícono):
+          - RackMac3,1        → Mac Pro rack
+          - Xserve3,1         → Xserve
+          - TimeCapsule6,116  → Time Capsule 2TB
+          - TimeCapsule8,119  → Time Capsule 3TB (recomendado)
+    -->
+    <service>
+        <type>_device-info._tcp</type>
+        <port>0</port>
+        <txt-record>model=TimeCapsule8,119</txt-record>
+    </service>
+
+    <!--
+        _adisk._tcp: Anuncio específico de disco de Time Machine.
+        Este es el registro CLAVE que le indica a macOS que este servidor
+        tiene un volumen aceptable como destino de Time Machine.
+
+        Campos TXT:
+          dk0=...   → Descripción del primer disco (dk0, dk1, dk2... para múltiples)
+            adVN=   → Volume Name: debe coincidir EXACTAMENTE con el nombre del
+                      share en smb.conf ({{TM_SHARE_NAME}})
+            adVF=   → Volume Flags en hexadecimal:
+                       0x82 = Time Machine backup volume (bit 1=writeable, bit 7=TM)
+          sys=...   → Flags del sistema:
+            adVF=0x100 → Soporta Time Machine backup
+    -->
+    <service>
+        <type>_adisk._tcp</type>
+        <port>9</port>
+        <txt-record>dk0=adVN={{TM_SHARE_NAME}},adVF=0x82</txt-record>
+        <txt-record>sys=adVF=0x100</txt-record>
+    </service>
+
+</service-group>

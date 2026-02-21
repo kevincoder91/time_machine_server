@@ -1,0 +1,94 @@
+# ==============================================================================
+# Time Machine Server – docker-compose.yml
+# ==============================================================================
+# Uso      : docker compose up -d
+# Requisito: Crear .env a partir de .env.example antes de levantar
+# ==============================================================================
+
+services:
+  timemachine:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      # Si prefieres usar una imagen pre-construida, comenta 'build' y usa:
+      # image: tu-usuario/timemachine-server:latest
+    container_name: timemachine-server
+    hostname: ${TM_SERVER_NAME:-RaspberryPi-TimeMachine}
+
+    # --------------------------------------------------------------------------
+    # Red: host networking
+    # --------------------------------------------------------------------------
+    # NECESARIO para que mDNS/Bonjour (Avahi) funcione correctamente.
+    # Con esta opción el contenedor comparte la red de la Raspberry Pi,
+    # lo que permite que las Macs descubran el servidor automáticamente.
+    #
+    # Alternativa sin auto-descubrimiento (bridge + puertos mapeados):
+    #   network_mode: bridge
+    #   ports:
+    #     - "137:137/udp"
+    #     - "138:138/udp"
+    #     - "139:139/tcp"
+    #     - "445:445/tcp"
+    # --------------------------------------------------------------------------
+    network_mode: host
+
+    # Reinicio automático (excepto si se detiene manualmente)
+    restart: unless-stopped
+
+    # --------------------------------------------------------------------------
+    # Variables de entorno (ver .env.example para descripción completa)
+    # --------------------------------------------------------------------------
+    environment:
+      # Credenciales de acceso al share de Time Machine
+      - TM_USERNAME=${TM_USERNAME:-timemachine}
+      - TM_PASSWORD=${TM_PASSWORD:-ChangeMeNow123!}
+
+      # Nombre del share SMB (visible en macOS → Time Machine → Disco)
+      - TM_SHARE_NAME=${TM_SHARE_NAME:-TimeMachine}
+
+      # Nombre NetBIOS del servidor (visible en Finder → Red)
+      - TM_SERVER_NAME=${TM_SERVER_NAME:-RaspberryPi-TimeMachine}
+
+      # Límite de espacio en GB (0 = sin límite)
+      # Ejemplo: 500 para limitar a 500 GB
+      - TM_VOLUME_SIZE_LIMIT=${TM_VOLUME_SIZE_LIMIT:-0}
+
+      # Activar Avahi para auto-descubrimiento mDNS (true/false)
+      # Requiere network_mode: host para funcionar
+      - AVAHI_ENABLED=${AVAHI_ENABLED:-true}
+
+    # --------------------------------------------------------------------------
+    # Volúmenes
+    # --------------------------------------------------------------------------
+    # Monta el punto de montaje del disco externo en /backup dentro del contenedor.
+    # TM_BACKUP_PATH debe apuntar al directorio donde está montado el disco externo.
+    # Ejemplo: /mnt/timemachine (configurable en .env)
+    volumes:
+      - ${TM_BACKUP_PATH:-/mnt/timemachine}:/backup
+
+    # --------------------------------------------------------------------------
+    # Capacidades Linux mínimas necesarias
+    # --------------------------------------------------------------------------
+    cap_add:
+      # Necesario para que Samba pueda leer archivos de otros usuarios
+      - DAC_READ_SEARCH
+
+    # Evita restricciones de AppArmor que pueden bloquear Samba en algunos hosts
+    security_opt:
+      - apparmor:unconfined
+
+    # --------------------------------------------------------------------------
+    # Límites de recursos (conservadores para Raspberry Pi 4 con 4 GB RAM)
+    # Ajusta según el modelo de tu Raspberry Pi
+    # --------------------------------------------------------------------------
+    mem_limit: 256m
+    memswap_limit: 256m
+
+    # --------------------------------------------------------------------------
+    # Logging (rotación automática para no saturar la SD/disco)
+    # --------------------------------------------------------------------------
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
